@@ -1,0 +1,121 @@
+#%%
+import pandas as pd
+from sklearn.preprocessing import StandardScaler
+
+# NOTE: Replace 'Wine_Clustering_Dataset.csv' with your actual uploaded file name.
+file_name = r'C:\Users\Jeevan Reddy\OneDrive\Desktop\ML internal project\archive (1)\wine-clustering.csv'
+
+try:
+    df = pd.read_csv(file_name)
+except FileNotFoundError:
+    print(f"Error: Could not find the file '{file_name}'. Please ensure the file is uploaded and the name is correct.")
+    raise
+
+print("Initial Data Head:")
+print(df.head())
+print("\nData Information:")
+df.info()
+
+# Separate features and apply Standard Scaling
+X = df.copy()
+scaler = StandardScaler()
+X_scaled = scaler.fit_transform(X)
+
+print("\nData successfully loaded and scaled (X_scaled is a NumPy array).")
+#%%
+import matplotlib.pyplot as plt
+from sklearn.cluster import KMeans
+
+# X_scaled comes from the previous block
+inertia = []
+k_range = range(1, 10)
+
+for k in k_range:
+    # Set n_init to 10 for robustness
+    kmeans = KMeans(n_clusters=k, random_state=42, n_init=10)
+    kmeans.fit(X_scaled)
+    inertia.append(kmeans.inertia_)
+
+# Plot the Elbow Method results
+plt.figure(figsize=(8, 5))
+plt.plot(k_range, inertia, marker='o')
+plt.title('Elbow Method for Optimal k')
+plt.xlabel('Number of Clusters (k)')
+plt.ylabel('Inertia')
+plt.grid(True)
+plt.show() # Display the plot
+plt.savefig('elbow_method.png')
+#%%
+# Assuming optimal_k = 3 based on the problem context and expected elbow plot
+optimal_k = 3
+
+# Train the final K-Means model
+kmeans_final = KMeans(n_clusters=optimal_k, random_state=42, n_init=10)
+cluster_labels = kmeans_final.fit_predict(X_scaled)
+
+# Add the cluster labels back to the original DataFrame
+df['Cluster_Label'] = cluster_labels
+
+print(f"Final K-Means model trained with k={optimal_k}.")
+print("\nFirst 5 rows with new cluster assignments:")
+print(df.head())
+#%%
+from sklearn.decomposition import PCA
+import numpy as np # Already imported, but listed for clarity
+
+# X_scaled comes from the first block
+pca = PCA(n_components=2)
+principal_components = pca.fit_transform(X_scaled)
+pca_df = pd.DataFrame(data=principal_components, columns=['PC1', 'PC2'])
+pca_df['Cluster'] = df['Cluster_Label'].astype(str)
+
+# Plot the clusters in the 2D PCA space
+plt.figure(figsize=(10, 8))
+scatter = plt.scatter(pca_df['PC1'], pca_df['PC2'],
+                      c=df['Cluster_Label'], cmap='viridis', s=50, alpha=0.8)
+plt.title(f'Wine Clusters visualized with PCA (k={optimal_k})')
+plt.xlabel(f'Principal Component 1 ({pca.explained_variance_ratio_[0]*100:.2f}%)')
+plt.ylabel(f'Principal Component 2 ({pca.explained_variance_ratio_[1]*100:.2f}%)')
+plt.legend(*scatter.legend_elements(), title="Clusters")
+plt.grid(True)
+plt.show() # Display the plot
+plt.savefig('wine_clusters_pca.png')
+#%%
+# df['Cluster_Label'] comes from the third block
+
+submission_df = pd.DataFrame({
+    'Original_Index': df.index,
+    'Cluster_Label': df['Cluster_Label']
+})
+
+submission_file = 'wine_clustering_submission.csv'
+submission_df.to_csv(submission_file, index=False)
+
+print(f"Submission file created: {submission_file}")
+print("\nFirst 5 entries in the submission file:")
+print(submission_df.head())
+#%%
+from sklearn.metrics import silhouette_score
+
+# optimal_k and cluster_labels come from the previous blocks.
+# X_scaled comes from the first block.
+
+# Calculate the Silhouette Score
+try:
+    silhouette_avg = silhouette_score(X_scaled, cluster_labels)
+    print(f"\n--- Cluster Evaluation ---")
+    print(f"Silhouette Score for k={optimal_k}: {silhouette_avg:.4f}")
+
+    # Interpretation
+    if silhouette_avg > 0.7:
+        print("Interpretation: Excellent clustering structure found.")
+    elif silhouette_avg > 0.5:
+        print("Interpretation: Good, strong clustering structure found.")
+    elif silhouette_avg > 0.2:
+        print("Interpretation: A weak or overlapping structure was found. Consider testing other k values or algorithms.")
+    else:
+        print("Interpretation: Poor or no significant clustering structure was found. Re-evaluate preprocessing and choice of k.")
+
+except ValueError as e:
+    # This usually happens if k=1 (score is undefined)
+    print(f"Cannot calculate Silhouette Score. Error: {e}")
